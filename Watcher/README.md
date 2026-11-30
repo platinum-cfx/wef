@@ -22,7 +22,7 @@ The code was recently audited and repaired. What was broken and is now fixed:
 `config.js` contains a **live Discord bot token** and the **MySQL password** for a real server, committed to git history. Treat both as compromised:
 
 1. Reset the bot token in the [Discord Developer Portal](https://discord.com/developers/applications) → your application → Bot → *Reset Token*.
-2. Change the MySQL password for the `sasrp` user.
+2. Change the MySQL password (the bot's local `kitty` user, and any old remote passwords still in git history).
 3. Never reuse the old values; update `config.js` with the new ones.
 
 Also note: any `.exe` built from this repo **has `config.js` embedded in it**. Anyone who has the exe can extract the token and DB password. Never share the exe.
@@ -44,9 +44,12 @@ Also note: any `.exe` built from this repo **has `config.js` embedded in it**. A
 ### Database
 
 ```bash
-mysql -u root -p -e "CREATE DATABASE sasrp CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-mysql -u root -p sasrp < install.sql
+mysql -u root -p -e "CREATE DATABASE kitty CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+mysql -u root -p -e "CREATE USER 'kitty'@'localhost' IDENTIFIED BY 'kitty'; GRANT ALL PRIVILEGES ON kitty.* TO 'kitty'@'localhost'; FLUSH PRIVILEGES;"
+mysql -u kitty -pkitty kitty < install.sql
 ```
+
+(Change the `kitty` password once things work — the config points at localhost with this basic setup.)
 
 Then fill in the seeded rows with **your** channel/category/role IDs (see below). The `permissions` table also needs at least one row granting your staff role owner permission, e.g.:
 
@@ -69,7 +72,7 @@ INSERT INTO permissions (guild_id, role_id, owner_permissions) VALUES ('YOUR_GUI
 | `sql.host` / `sql.user` / `sql.password` / `sql.database` | MySQL connection |
 | `PORT` | Port for the express HTTP endpoints (ban logs etc.) |
 
-Additionally, several **channel/role/guild IDs are hardcoded in `src/index.js`** (status embed channel, restart announcement channel, in-game ban log channel, rolestrip staff-role list, `!role` command owner ID, the `/sasrp/banlog` shared secret, invite-log guild map, the fivem server IP). Those belong to the *old* server. To re-point the bot at your fresh server, every one of them must be replaced — see the checklist at the bottom, or send them to me and I'll wire them in.
+All the old-server channel/role/guild IDs have been replaced with Miami Roleplay's (see the table above), including the in-game ban log channel, Staff Coordinator role, and invite/member log channel.
 
 ## Running
 
