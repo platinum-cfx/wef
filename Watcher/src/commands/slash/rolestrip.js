@@ -24,13 +24,16 @@ module.exports = {
             const guildForThis = await client.guilds.fetch(botSettings.guildID);
             const memberForThis = await guildForThis.members.fetch(interaction.user.id);
 
+            // Roles allowed to use /rolestrip (plus anyone with Discord Administrator).
+            const rolestripRoleIds = [
+                '1576065927709991038',
+                '1576065927709991037',
+                '1576065927676428373',
+                '1576065927676428372',
+            ];
+
             if (
-                memberForThis.roles.cache.has('1184926862552617070') ||
-                memberForThis.roles.cache.has('1184926862506467521') ||
-                memberForThis.roles.cache.has('1198405846409949215') ||
-                memberForThis.roles.cache.has('1184926862552617073') ||
-                memberForThis.roles.cache.has('1184926862552617079') ||
-                memberForThis.roles.cache.has('1184926862581956698') ||
+                rolestripRoleIds.some(id => memberForThis.roles.cache.has(id)) ||
                 interaction.member.permissions.has(PermissionFlagsBits.Administrator)
             ) {
                 const highestMemberRole = interaction.member.roles.highest;
@@ -41,11 +44,11 @@ module.exports = {
                 }
 
                 if (person.id !== interaction.member.id) {
-                    const [rolestripEntry] = await query(`SELECT * FROM rolestrips WHERE user_id = ${person.id} AND guild_id = ${interaction.guild.id}`);
+                    const [rolestripEntry] = await query(`SELECT * FROM rolestrips WHERE user_id = ? AND guild_id = ?`, [person.id, interaction.guild.id]);
 
                     if (!rolestripEntry) {
                         const personRoles = person.roles.cache
-                            .filter(role => role.id !== interaction.guild.id && role.id !== '1190016811920531506')
+                            .filter(role => role.id !== interaction.guild.id && role.id !== '1576065927709991038')
                             .map(role => role.id);
 
                         await query(`INSERT INTO rolestrips (user_id, roles, guild_id) VALUES (?, ?, ?)`, [person.id, personRoles.join(","), interaction.guild.id]);

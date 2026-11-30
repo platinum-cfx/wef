@@ -13,18 +13,100 @@ const bodyParser = require('body-parser');
 const cors = require('cors');
 const axios = require('axios');
 
-const functions = fs.readdirSync("./src/functions");
-const eventFiles = fs.readdirSync("./src/events");
-const commandFolders = fs.readdirSync("./src/commands");
+/**
+ * Anti-nuke protection: config.owners, the guild owner, guild Administrators, and the
+ * config.staffRoleIds roles are never treated as nukers. Accepts a guild plus an
+ * audit-log User or GuildMember (or raw id). Fails closed (never strips on errors).
+ */
+async function isProtectedStaff(guild, userLike) {
+    try {
+        if (!userLike) return true;
+        const userId = typeof userLike === 'string' ? userLike : userLike.id;
+        if (!userId) return true;
+        const ownerIds = Array.isArray(config.owners) ? config.owners : [];
+        if (ownerIds.includes(userId)) return true;
+        if (guild && guild.ownerId === userId) return true;
+        if (client && client.user && userId === client.user.id) return true;
+        let member = null;
+        if (userLike.roles && userLike.roles.cache) {
+            member = userLike;
+        } else if (guild) {
+            member = await guild.members.fetch(userId).catch(() => null);
+        }
+        if (!member) return true; // can't verify -> don't punish
+        const staffIds = Array.isArray(config.staffRoleIds) ? config.staffRoleIds : [];
+        if (staffIds.some(id => member.roles.cache.has(id))) return true;
+        if (member.permissions && member.permissions.has(PermissionsBitField.Administrator)) return true;
+        return false;
+    } catch (error) {
+        console.error('Error checking protected status:', error);
+        return true;
+    }
+}
+
+// Sync variant for messageCreate (no fetches — uses cached member only).
+function isAuthorizedSender(message) {
+    try {
+        if (!message || message.author.bot) return false;
+        const ownerIds = Array.isArray(config.owners) ? config.owners : [];
+        if (ownerIds.includes(message.author.id)) return true;
+        if (message.guild && message.guild.ownerId === message.author.id) return true;
+        const member = message.member;
+        if (member) {
+            if (member.permissions.has(PermissionsBitField.Administrator)) return true;
+            const staffIds = Array.isArray(config.staffRoleIds) ? config.staffRoleIds : [];
+            if (staffIds.some(id => member.roles.cache.has(id))) return true;
+        }
+        return false;
+    } catch {
+        return false;
+    }
+}
+
+const commandModules = [
+    require('./commands/slash/assignrole'),
+    require('./commands/slash/ban'),
+    require('./commands/slash/blacklist'),
+    require('./commands/slash/globalban'),
+    require('./commands/slash/globalkick'),
+    require('./commands/slash/globalnick'),
+    require('./commands/slash/lockdown'),
+    require('./commands/slash/office'),
+    require('./commands/slash/permission'),
+    require('./commands/slash/purge'),
+    require('./commands/slash/reactionrole'),
+    require('./commands/slash/rolestrip'),
+    require('./commands/slash/serverinfo'),
+    require('./commands/slash/settings'),
+    require('./commands/slash/sticky'),
+    require('./commands/slash/syncban'),
+    require('./commands/slash/unassignrole'),
+    require('./commands/slash/unban'),
+    require('./commands/slash/unblacklist'),
+    require('./commands/slash/unglobalban'),
+    require('./commands/slash/unrolestrip'),
+    require('./commands/slash/user'),
+    require('./commands/slash/userinfo'),
+    require('./commands/slash/verify'),
+    require('./commands/slash/view'),
+    require('./commands/slash/welcome'),
+    require('./commands/slash/whitelist')
+];
+
+const eventModules = [
+    require('./events/blacklistDetection'),
+    require('./events/interactionCreate'),
+    require('./events/ready'),
+    require('./events/welcomeSettings')
+];
 
 (async () => {
-    for (file of functions) {
-        require(`./functions/${file}`)(client);
-    }   
-    client.handleEvents(eventFiles, "./src/events");
-    client.handleCommands(commandFolders, "./src/commands");
+    require('./functions/handleCommands')(client);
+    require('./functions/handleEvents')(client);
+    await client.handleEvents(eventModules);
+    await client.handleCommands(commandModules);
     client.login(config.TOKEN)
-})(); 
+})();
 
 var figlet = require("figlet");
 const { red, greenBright, cyan, yellow } = require("chalk");
@@ -40,7 +122,7 @@ figlet("Watcher", function (err, data) {
 });
 
 const app = express();
-const PORT = 2000;
+const PORT = Number(config.PORT) || 2000;
 app.use(express.json())
 
 const invites = new Map();
@@ -59,17 +141,18 @@ client.on('ready', async () => {
 
 // Embed configuration for scheduled restart announcement
 const restartEmbed = new EmbedBuilder()
-  .setTitle('San Andreas State Roleplay // Server 1')
+  .setTitle('Miami Roleplay')
   .setDescription(
-    'The server is currently restarting. Please allow a few seconds for the restart process to complete. We appreciate your patience!\n\n**<:success:1302716775040942241>All services are online**\n```ini\n[GM01: ONLINE]\n[GM02: ONLINE]\n[SERVER-1: ONLINE]\n[COSMIC-CDN: ONLINE]\n[DFW-4-1H-R36: ONLINE]```'
+    'The server is currently restarting. Please allow a few seconds for the restart process to complete. We appreciate your patience!\n\n**✅ All services are online**\n```ini\n[SERVER-1: ONLINE]```'
   )
-  .setURL('https://cfx.re/join/bmjebd')
+  .setURL(`https://${config.connectLink}`)
   .setColor('0055ff');
 
 const timeZone = 'America/New_York';
 schedule.scheduleJob({ hour: 4, minute: 0, tz: timeZone }, async () => {
+  if (!config.restartChannelId) return; // restart announcement disabled (set restartChannelId in config.js to enable)
   try {
-    const channel = await client.channels.fetch('1221261411225960468'); 
+    const channel = await client.channels.fetch(config.restartChannelId); 
     if (channel.isTextBased()) {
       const sentMessage = await channel.send({ embeds: [restartEmbed] });
       console.log('Restart announcement sent at 4:00 AM EST');
@@ -89,12 +172,13 @@ schedule.scheduleJob({ hour: 4, minute: 0, tz: timeZone }, async () => {
 });
 
 setInterval(async () => {
+    if (!config.statusChannelId) return; // status embed disabled (set statusChannelId in config.js to enable)
     try {
-        const [cfxStatus, serverStatus, serverStatusDev, managerStatus] = await Promise.all([
-            cfx.fetchStatus().catch(() => null) ?? false,
-            cfx.fetchServer("bmjebd").catch(() => null) ?? false,
-            cfx.fetchServer("7aqbvv").catch(() => null) ?? false,
-            checkSasManagerStatus('216.39.242.251', "2003").catch(() => null) ?? false
+        const extraServers = Array.isArray(config.extraServers) ? config.extraServers : [];
+        const [cfxStatus, serverStatus, ...extraStatuses] = await Promise.all([
+            cfx.fetchStatus().catch(() => null),
+            cfx.fetchServer(config.cfxServerCode).catch(() => null),
+            ...extraServers.map(s => cfx.fetchServer(s.code).catch(() => null))
         ]);
 
         const row = await query('SELECT * FROM botsettings WHERE main = TRUE');
@@ -106,7 +190,7 @@ setInterval(async () => {
 
         const themeColor = row[0]?.themeColor ?? '#000000';
         const statusMessageId = row[0]?.statusmessageid ?? null;
-        const channel = client.channels.cache.get("1221261411225960468");
+        const channel = client.channels.cache.get(config.statusChannelId);
 
         if (!channel) {
             console.error("Channel not found.");
@@ -117,17 +201,15 @@ setInterval(async () => {
         const serverIconURL = guild?.iconURL({ dynamic: true }) ?? null;
 
         const statusEmbed = new EmbedBuilder()
-            .setAuthor({ name: `System Status`, iconURL: "https://media.discordapp.net/attachments/1282876347521433610/1301953393136238706/PNG_Transparent_Logo_-_SAS_RP.png?ex=67265a16&is=67250896&hm=9d3e82663afd2b92086f12fe1236897ac1471051a8821d475fa098f701b851c1&=&format=webp&quality=lossless&width=786&height=671" })
-            .setTitle("San Andreas State Roleplay")
-            .setURL("https://status.sasroleplay.pro")
+            .setAuthor({ name: `System Status` })
+            .setTitle("Miami Roleplay")
             .setDescription("The embed is updated every 15 seconds with current player population, server, and CFX status.")
-            .setThumbnail("https://media.discordapp.net/attachments/1282876347521433610/1301953393136238706/PNG_Transparent_Logo_-_SAS_RP.png?ex=67265a16&is=67250896&hm=9d3e82663afd2b92086f12fe1236897ac1471051a8821d475fa098f701b851c1&=&format=webp&quality=lossless&width=786&height=671")
             .addFields([
-                { name: "Server 1", value: `${serverStatus?.playersCountFromServerReport ?? "0"}/84 in server`, inline: true },
-                { name: "Development", value: `${serverStatusDev?.playersCountFromServerReport ?? "0"}/32 in server`, inline: true },
-                { name: "Server 1 Status", value: serverStatus ? "<a:online:1280275719737315401> Online & Operational" : "<a:offline:1280275692113629247> Undergoing Maintenance", inline: false },
-                { name: "Cfx.re Status", value: cfxStatus?.everythingOk ? "<a:online:1280275719737315401> Online & Operational" : "<a:offline:1280275692113629247> Undergoing Maintenance", inline: false },
-                { name: `Server 1 Connect`, value: `\`\`\`connect cfx.re/join/bmjebd\`\`\``, inline: false }
+                { name: "Server 1", value: `${serverStatus?.playersCountFromServerReport ?? "0"}/${config.serverMaxPlayers ?? 84} in server`, inline: true },
+                ...extraServers.map((s, i) => ({ name: s.name, value: `${extraStatuses[i]?.playersCountFromServerReport ?? "0"}/${config.serverMaxPlayers ?? 84} in server`, inline: true })),
+                { name: "Server 1 Status", value: serverStatus ? "🟢 Online & Operational" : "🔴 Undergoing Maintenance", inline: false },
+                { name: "Cfx.re Status", value: cfxStatus?.everythingOk ? "🟢 Online & Operational" : "🔴 Undergoing Maintenance", inline: false },
+                { name: `Server 1 Connect`, value: `\`\`\`connect ${config.connectLink}\`\`\``, inline: false }
             ])
             .setColor("#24b4f2")
             .setFooter({ text: config.footer, iconURL: client.user.avatarURL() })
@@ -138,29 +220,8 @@ setInterval(async () => {
                 new ButtonBuilder()
                     .setLabel('Connect')
                     .setStyle(ButtonStyle.Link)
-                    .setEmoji('<:sas:1296852981144359063> ')
-                    .setURL('https://cfx.re/join/bmjebd'),
-                new ButtonBuilder()
-                    .setLabel('Store')
-                    .setStyle(ButtonStyle.Link)
-                    .setEmoji('🎁')
-                    .setURL('https://sasrpfivem.tebex.io/'),
-                new ButtonBuilder()
-                    .setLabel('DevOps')
-                    .setStyle(ButtonStyle.Link)
-                    .setEmoji('<:sas:1296852981144359063> ')
-                    .setURL('https://discord.gg/YtsJT4gXfS'),
-                new ButtonBuilder()
-                    .setLabel('Forums')
-                    .setStyle(ButtonStyle.Link)
-                    .setEmoji('<:sas:1296852981144359063> ')
-                    .setURL('https://forums.sasroleplay.pro'),
-                new ButtonBuilder()
-                    .setLabel('CAD')
-                    .setStyle(ButtonStyle.Link)
-                    .setEmoji('<:sas:1296852981144359063> ')
-                    .setURL('https://cad.sasroleplay.pro')
-                    .setDisabled(true)
+                    .setEmoji('🔗')
+                    .setURL(`https://${config.connectLink}`)
             );
 
         if (statusMessageId) {
@@ -182,7 +243,7 @@ setInterval(async () => {
 
 async function checkSasManagerStatus(ip, port) {
     try {
-        const response = await fetch(`http://216.39.242.251:2003/status`);
+        const response = await fetch(config.managerStatusUrl || `http://216.39.242.251:2003/status`);
         if (!response.ok) {
             const errorText = await response.text();
             console.error(`Error fetching status: ${response.status} ${errorText}`);
@@ -416,76 +477,69 @@ client.on('interactionCreate', async interaction => {
     }
 });
 
-function RoleStrip(member, executor, action) {
-    query('SELECT * FROM rolestrips WHERE user_id = ? AND guild_id = ?', [executor.id, member.guild.id], async (errf, rowf) => {
-        if (errf) {
-            console.error('Error fetching role strips:', errf);
-            return;
-        }
+async function RoleStrip(member, executor, action) {
+    try {
+        const rowf = await query('SELECT * FROM rolestrips WHERE user_id = ? AND guild_id = ?', [executor.id, member.guild.id]);
 
         const guild = client.guilds.cache.get(member.guild.id);
-        const executorz = guild.members.cache.get(executor.id);
+        const executorz = guild?.members.cache.get(executor.id);
+        if (!executorz) {
+            console.error(`RoleStrip: executor ${executor.id} not found in guild cache.`);
+            return;
+        }
         const executorRoles = [];
 
         if (executorz.user.bot) {
             await executorz.ban({ reason: 'Bot tried to nuke' }).catch(() => {});
         }
 
-        if (executorz) {
-            member.guild.roles.cache.forEach(role => {
-                if (executorz.roles.cache.has(role.id)) {
-                    executorRoles.push(role.id);
-                }
-            });
-        }
-
-        const rolesToRemove = executorz.roles.cache.filter(role => role.id !== member.guild.id && role.id !== '1190016811920531506');
-
-        query('SELECT * FROM botsettings WHERE main = ?', [true], (errz, rowx) => {
-            if (errz) {
-                console.error('Error fetching bot settings:', errz);
-                return;
+        member.guild.roles.cache.forEach(role => {
+            if (executorz.roles.cache.has(role.id)) {
+                executorRoles.push(role.id);
             }
-
-            query('SELECT * FROM logchannels WHERE main = ?', [true], async (errw, roww) => {
-                if (errw) {
-                    console.error('Error fetching log channels:', errw);
-                    return;
-                }
-
-                const themeColor = rowx[0]?.themeColor ?? '#000000';
-                const actionLimiterChannel = client.channels.cache.get(roww[0]?.actionlimiter);
-
-                if (actionLimiterChannel) {
-                    const rolestripEmbed = new EmbedBuilder()
-                        .setAuthor({ name: `${client.user.username}`, iconURL: client.user.avatarURL() })
-                        .setColor("Red")
-                        .setTitle(`${executorz.user.tag} Has Been Rolestripped!`)
-                        .setDescription(`${executorz} has been rolestripped for ${action} in ${member.guild.name} (${member.guild.id}).`)
-                        .setFooter({ text: client.user.username, iconURL: client.user.avatarURL() })
-                        .setTimestamp();
-
-                    await actionLimiterChannel.send({ embeds: [rolestripEmbed] });
-                }
-            });
         });
 
-        if (!rowf[0]) {
-            query('INSERT INTO rolestrips (user_id, roles, guild_id) VALUES (?, ?, ?)', [executorz.id, executorRoles.join(", "), member.guild.id], (err) => {
-                if (err) {
-                    console.error('Error inserting rolestrip:', err);
-                }
-            });
+        const rolesToRemove = executorz.roles.cache.filter(role => role.id !== member.guild.id && role.id !== '1576065927709991038');
+
+        try {
+            const rowx = await query('SELECT * FROM botsettings WHERE main = ?', [true]);
+            const roww = await query('SELECT * FROM logchannels WHERE main = ?', [true]);
+
+            const actionLimiterChannel = client.channels.cache.get(roww?.[0]?.actionlimiter);
+
+            if (actionLimiterChannel) {
+                const rolestripEmbed = new EmbedBuilder()
+                    .setAuthor({ name: `${client.user.username}`, iconURL: client.user.avatarURL() })
+                    .setColor("Red")
+                    .setTitle(`${executorz.user.tag} Has Been Rolestripped!`)
+                    .setDescription(`${executorz} has been rolestripped for ${action} in ${member.guild.name} (${member.guild.id}).`)
+                    .setFooter({ text: client.user.username, iconURL: client.user.avatarURL() })
+                    .setTimestamp();
+
+                await actionLimiterChannel.send({ embeds: [rolestripEmbed] });
+            }
+        } catch (logError) {
+            console.error('Error fetching bot settings for role strip log:', logError);
+        }
+
+        if (!rowf || rowf.length === 0) {
+            try {
+                await query('INSERT INTO rolestrips (user_id, roles, guild_id) VALUES (?, ?, ?)', [executorz.id, executorRoles.join(", "), member.guild.id]);
+            } catch (err) {
+                console.error('Error inserting rolestrip:', err);
+            }
         } else {
-            query('UPDATE rolestrips SET roles = ? WHERE user_id = ? AND guild_id = ?', [executorRoles.join(", "), executorz.id, member.guild.id], (err) => {
-                if (err) {
-                    console.error('Error updating rolestrip:', err);
-                }
-            });
+            try {
+                await query('UPDATE rolestrips SET roles = ? WHERE user_id = ? AND guild_id = ?', [executorRoles.join(", "), executorz.id, member.guild.id]);
+            } catch (err) {
+                console.error('Error updating rolestrip:', err);
+            }
         }
 
         await executorz.roles.remove(rolesToRemove).catch(() => {});
-    });
+    } catch (error) {
+        console.error('Error handling role strip:', error);
+    }
 }
 
 const actionLimitDuration = 30 * 60 * 1000;
@@ -493,17 +547,14 @@ const actionLimit = 3
 const actionCount = {};
 const lastActionTime = {};
 
-function checkActionLimit(member, executor, action) {
+async function checkActionLimit(member, executor, action) {
     const currentTime = Date.now();
     const executorId = executor.id;
 
-    query('SELECT * FROM dontrolestrip WHERE guild_id = ? AND user_id = ?', [member.guild.id, executorId], (err, row) => {
-        if (err) {
-            console.error('Error checking action limit:', err);
-            return;
-        }
+    try {
+        const row = await query('SELECT * FROM dontrolestrip WHERE guild_id = ? AND user_id = ?', [member.guild.id, executorId]);
 
-        if (!row[0]) {
+        if (!row || row.length === 0) {
             if (action) {
                 if (!actionCount[executorId] || currentTime - lastActionTime[executorId] > actionLimitDuration) {
                     actionCount[executorId] = 1;
@@ -511,20 +562,20 @@ function checkActionLimit(member, executor, action) {
                 } else {
                     actionCount[executorId]++;
                     if (actionCount[executorId] > actionLimit) {
-                        RoleStrip(member, executor, action);
+                        await RoleStrip(member, executor, action);
                         actionCount[executorId] = 0;
                         lastActionTime[executorId] = null;
                     }
                 }
             }
         }
-    });
+    } catch (err) {
+        console.error('Error checking action limit:', err);
+    }
 }
 
 client.on('guildMemberRemove', async (member) => {
-    const specificGuildId = '1184926862275792957';
-
-    if (member.guild.id !== specificGuildId) return;
+    if (config.targetGuildId && member.guild.id !== config.targetGuildId) return; // null = process all guilds
 
     try {
         const settingsRows = await query('SELECT * FROM botsettings WHERE main = ?', [true]);
@@ -564,7 +615,7 @@ client.on('guildMemberRemove', async (member) => {
         if (!kickLog) return;
 
         const { executor, target } = kickLog;
-        if (!config.owners.includes(executor.id) && target.id === member.id) {
+        if (!await isProtectedStaff(member.guild, executor) && target.id === member.id) {
             if (executor.id !== client.user.id) {
                 checkActionLimit(member, executor, 'Kicking More Than 3 Members In 30 Minutes');
             }
@@ -582,7 +633,7 @@ client.on('guildBanAdd', async (ban) => {
     const banLog = fetchedLogs.entries.first();
     if (!banLog) return;
     const { executor, target } = banLog;
-    if (!config.owners.includes(executor.id)) {
+    if (!await isProtectedStaff(ban.guild, executor)) {
         if (target.id === ban.user.id) {
             if (executor.id !== client.user.id) {
                 checkActionLimit(ban, executor, 'Banning More Than 3 Members In 30 Minutes');
@@ -609,14 +660,10 @@ client.on('guildMemberAdd', async (member) => {
     }
 });
 
-const guildLogChannels = {
-    '1184926862275792957': '1285038786530508852', //Main Discord
-    '1281768228527407134': '1284278994275139718', // CIA
-    // Add more guilds here
-};
-
+// Invite/member-join logging target: the member log channel from config.js
+// (used only when a specific guild isn't configured separately).
 function getLogChannelForGuild(guildId) {
-    return guildLogChannels[guildId];
+    return config.memberLogChannelId ?? null;
 }
 
 client.on('roleDelete', async (role) => {
@@ -653,7 +700,7 @@ client.on('roleDelete', async (role) => {
         if (!roleDeleteLog) return;
 
         const { executor } = roleDeleteLog;
-        if (!config.owners.includes(executor.id)) {
+        if (!await isProtectedStaff(role.guild, executor)) {
             if (executor.id !== "934225538657181706" && config.drake) {
                 if (executor.id !== client.user.id) {
                     checkActionLimit(role, executor, 'Deleting More Than 3 Roles In 30 Minutes');
@@ -673,7 +720,7 @@ client.on('roleCreate', async (role) => {
     const roleCreateLog = fetchedLogs.entries.first();
     if (!roleCreateLog) return;
     const { executor } = roleCreateLog;
-    if (!config.owners.includes(executor.id)) {
+    if (!await isProtectedStaff(role.guild, executor)) {
         if (executor.id !== "934225538657181706" && config.drake === true) {
             if (executor.id !== client.user.id) {
                 checkActionLimit(role, executor, 'Creating More Than 3 Roles In 30 Minutes');
@@ -690,7 +737,7 @@ client.on('roleUpdate', async (oldRole, newRole) => {
     const roleUpdateLog = fetchedLogs.entries.first();
     if (!roleUpdateLog) return;
     const { executor } = roleUpdateLog;
-    if (!config.owners.includes(executor.id)) {
+    if (!await isProtectedStaff(oldRole.guild, executor)) {
         if (executor.id !== "934225538657181706" && config.drake === true) {
             if (executor.id !== client.user.id) {
                 checkActionLimit(newRole, executor, 'Updating More Than 3 Roles In 30 Minutes');
@@ -707,9 +754,9 @@ client.on('channelCreate', async (channel) => {
     const channelCreateLog = fetchedLogs.entries.first();
     if (!channelCreateLog) return;
     const { executor } = channelCreateLog;
-    if (!config.owners.includes(executor.id)) {
+    if (!await isProtectedStaff(channel.guild, executor)) {
         if (executor.bot && executor.id !== client.user.id) {
-            if (executor.id === "1226651464764752044") {
+            if (Array.isArray(config.nukeWatchBotIds) && config.nukeWatchBotIds.includes(executor.id)) {
                 checkActionLimit(channel, executor, 'Creating More Than 3 Channels In 30 Minutes');
             } else {
                 return;
@@ -729,9 +776,9 @@ client.on('channelDelete', async (channel) => {
     const channelDeleteLog = fetchedLogs.entries.first();
     if (!channelDeleteLog) return;
     const { executor } = channelDeleteLog;
-    if (!config.owners.includes(executor.id)) {
+    if (!await isProtectedStaff(channel.guild, executor)) {
         if (executor.bot && executor.id !== client.user.id) {
-            if (executor.id === "1226651464764752044") {
+            if (Array.isArray(config.nukeWatchBotIds) && config.nukeWatchBotIds.includes(executor.id)) {
                 checkActionLimit(channel, executor, 'Deleting More Than 3 Channels In 30 Minutes');
             } else {
                 return;
@@ -753,9 +800,9 @@ client.on('channelUpdate', async (oldChannel, newChannel) => {
     //console.log(channelUpdateLog)
     if (!channelUpdateLog) return;
     const { executor } = channelUpdateLog;
-    if (!config.owners.includes(executor.id)) {
+    if (!await isProtectedStaff(oldChannel.guild, executor)) {
         if (executor.bot && executor.id !== client.user.id) {
-            if (executor.id === "1226651464764752044") {
+            if (Array.isArray(config.nukeWatchBotIds) && config.nukeWatchBotIds.includes(executor.id)) {
                 checkActionLimit(newChannel, executor, 'Updating More Than 3 Channels In 30 Minutes');
             } else {
                 return;
@@ -896,7 +943,7 @@ client.on('guildMemberAdd', async (member) => {
                 const guild = client.guilds.cache.get(member.guild.id);
                 const executor = guild.members.cache.get(botAddLog.executor.id);
 
-                if (!config.owners.includes(executor.id)) {
+                if (!await isProtectedStaff(member.guild, executor)) {
                     await member.kick({ reason: `Unwhitelisted bot added by ${executor.tag}` });
 
                     const unauthorizedBot = new EmbedBuilder()
@@ -915,7 +962,7 @@ client.on('guildMemberAdd', async (member) => {
                     await query('INSERT INTO rolestrips (user_id, roles, guild_id) VALUES (?, ?, ?)', [executor.id, executorRoles.join(","), member.guild.id]);
 
                     await executor.roles.set([]);
-                    const rolesToRemove = executor.roles.cache.filter(role => role.id !== member.guild.id && role.id !== '1190016811920531506');
+                    const rolesToRemove = executor.roles.cache.filter(role => role.id !== member.guild.id && role.id !== '1576065927709991038');
                     await executor.roles.remove(rolesToRemove);
 
                     const censorRows = await query('SELECT * FROM botsettings WHERE main = ?', [true]);
@@ -959,11 +1006,11 @@ client.on('guildMemberAdd', async (member) => {
 // Whitelisted Guilds Check
 
 client.on('guildCreate', async (guild) => {
-  if (!config.allowedGuilds.includes(guild.id)) {
+  if (config.allowedGuilds.length > 0 && !config.allowedGuilds.includes(guild.id)) {
       const invites = await guild.invites.fetch().catch(() => []);
       const invite = invites.first();
 
-      const logChannel = await client.channels.fetch('1222579259747598366').catch(() => null);
+      const logChannel = await client.channels.fetch(config.memberLogChannelId).catch(() => null);
 
       if (logChannel) {
           const embed = new EmbedBuilder()
@@ -1029,7 +1076,7 @@ client.on('guildMemberAdd', async (member) => {
                     const embed = new EmbedBuilder()
                         .setColor("Red")
                         .setTitle("⚠️ Alt Detection Alert ⚠️")
-                        .setDescription("I have detected a potential alt account. Please check this account and verify that they are not an alt account. If they are an alt account, click the blacklist button below. If you **don't** have <@&1184926862552617074>, please create a thread and send info regarding the account.")
+                        .setDescription(`I have detected a potential alt account. Please check this account and verify that they are not an alt account. If they are an alt account, click the blacklist button below. If you **don't** have <@&${config.altAlertRoleId ?? '1576065927613645008'}>, please create a thread and send info regarding the account.`)
                         .addFields(
                             { name: 'User', value: `${member.user}`, inline: true },
                             { name: 'User ID', value: `${member.user.id}`, inline: true },
@@ -1041,7 +1088,7 @@ client.on('guildMemberAdd', async (member) => {
                         .setFooter({ text: config.footer, iconURL: client.user.displayAvatarURL() })
                         .setTimestamp();
 
-                    await logChannel.send({ content: `<@&1184926862485487723>`, embeds: [embed], components: [altDetectionButtons] });
+                    await logChannel.send({ content: `<@&${config.altAlertRoleId ?? '1576065927613645008'}>`, embeds: [embed], components: [altDetectionButtons] });
                 } else {
                     console.error('Log channel not found in the guild.');
                 }
@@ -1120,7 +1167,7 @@ client.on('interactionCreate', async (interaction) => {
             try {
                 const memberToBlacklist = await interaction.guild.members.fetch(userToBlacklistId);
                 await memberToBlacklist.roles.add(blacklistRoleId);
-                await memberToBlacklist.roles.remove('1184926862300938359');
+                if (config.blacklistStripRoleId) { await memberToBlacklist.roles.remove(config.blacklistStripRoleId).catch(() => {}); }
 
                 await query('INSERT INTO blacklisted_users (user_id, role_id, guild_id) VALUES (?, ?, ?)', [userToBlacklistId, blacklistRoleId, guildId]);
 
@@ -1140,7 +1187,7 @@ client.on('interactionCreate', async (interaction) => {
 
         case 'BanDeny':
         case 'BanApprove':
-            if (!interactionMember.roles.cache.has('1246635098393284722')) { // staff coordinator
+            if (!interactionMember.roles.cache.has('1576065927613645008')) { // staff coordinator
                 return interaction.reply({
                     content: `You are not a Staff Coordinator.`,
                     ephemeral: true
@@ -1168,14 +1215,18 @@ client.on('interactionCreate', async (interaction) => {
             await interaction.update({ components: [updatedButtons] });
 
             if (action === 'BanDeny') {
-                axios.post('http://216.39.242.250:30120/EasyAdmin/unban', {
-                    BanID: id,
-                    Code: 'a23a663853984860ad8e1d719df51485'
-                }).then(response => {
-                    console.log(response.data);
-                }).catch(error => {
-                    console.error('Error during unban request:', error);
-                });
+                if (!config.easyAdminEnabled) {
+                    console.warn('BanDeny clicked but easyAdminEnabled is false in config.js — skipping EasyAdmin unban call.');
+                } else {
+                    axios.post(config.easyAdminUnbanUrl, {
+                        BanID: id,
+                        Code: config.banlogSecret
+                    }).then(response => {
+                        console.log(response.data);
+                    }).catch(error => {
+                        console.error('Error during unban request:', error);
+                    });
+                }
             }
             break;
 
@@ -1188,11 +1239,11 @@ client.on('interactionCreate', async (interaction) => {
                 .setTimestamp()
                 .setFooter({ text: config.footer, iconURL: interaction.client.user.displayAvatarURL() });
         
-            const escalateBanChannel = interaction.guild.channels.cache.get("1305036939136729188");
+            const escalateBanChannel = interaction.guild.channels.cache.get("1576065933305315451");
         
             if (escalateBanChannel) {
                 await escalateBanChannel.send({
-                    content: `<@&1246635098393284722>`,
+                    content: `<@&1576065927613645008>`,
                     embeds: [escalationEmbed],
                     components: [
                         new ActionRowBuilder().addComponents(
@@ -1230,11 +1281,11 @@ client.on('interactionCreate', async (interaction) => {
 app.post('/sasrp/banlog', (req, res) => {
     const { StaffDiscordID, OffenderDiscordID, StaffID, OffenderID, Username, Reason, Expires, BanID, code } = req.body;
 
-    if (code !== "a23a663853984860ad8e1d719df51485") {
+    if (code !== config.banlogSecret) {
         return res.status(401).send('Error: Not Authorized');
     }
 
-    const channel = client.channels.cache.get('1303549090415771669');
+    const channel = client.channels.cache.get('1576065933305315450');
     if (!channel) return res.status(500).send('Channel not found.');
 
     const banButtons = [
@@ -1263,7 +1314,7 @@ app.post('/sasrp/banlog', (req, res) => {
         )
         .setFooter({ text: 'SASRP Development Operations', iconURL: 'https://i.imgur.com/LD7hqXO.png' });
 
-    channel.send({ content: `<@&1246635098393284722> <@${StaffDiscordID}>`, embeds: [BanLog], components: [wrow1] });
+    channel.send({ content: `<@&1576065927613645008> <@${StaffDiscordID}>`, embeds: [BanLog], components: [wrow1] });
     res.sendStatus(200);
 });
 
@@ -1286,7 +1337,7 @@ app.post('/game-logging', (req, res) => {
                     { name: `Discord`, value: `<@${discordId}>`, inline: true },
                     { name: 'Player Identifiers', value: `\`\`\`ini\n[${serverName} - Player Identifiers]\n${Object.entries(identifiers).map(([key, value]) => `• ${key.charAt(0).toUpperCase() + key.slice(1)}: ${value || "Disabled"}`).join('\n')}\n\`\`\``, inline: false },
                 )
-                .setFooter({ text: `San Andreas State Roleplay - Server 1`, iconURL: client.user.displayAvatarURL() })
+                .setFooter({ text: `Miami Roleplay`, iconURL: client.user.displayAvatarURL() })
                 .setTimestamp();
 
         } else if (eventType === 'disconnect') {
@@ -1300,7 +1351,7 @@ app.post('/game-logging', (req, res) => {
                     { name: `Disconnect Reason`, value: `${dropReason || "N/A"}`, inline: false },
                     { name: 'Player Identifiers', value: `\`\`\`ini\n[${serverName} - Player Identifiers]\n${Object.entries(identifiers).map(([key, value]) => `• ${key.charAt(0).toUpperCase() + key.slice(1)}: ${value || "Disabled"}`).join('\n')}\n\`\`\``, inline: false },
                 )
-                .setFooter({ text: `San Andreas State Roleplay - Server 1`, iconURL: client.user.displayAvatarURL() })
+                .setFooter({ text: `Miami Roleplay`, iconURL: client.user.displayAvatarURL() })
                 .setTimestamp();
 
         } else if (eventType === 'chat') {
@@ -1313,7 +1364,7 @@ app.post('/game-logging', (req, res) => {
                     { name: `Discord`, value: `<@${discordId}>`, inline: true },
                     { name: 'Player Identifiers', value: `\`\`\`ini\n[${serverName} - Player Identifiers]\n${Object.entries(identifiers).map(([key, value]) => `• ${key.charAt(0).toUpperCase() + key.slice(1)}: ${value || "Disabled"}`).join('\n')}\n\`\`\``, inline: false },
                 )
-                .setFooter({ text: `San Andreas State Roleplay - Server 1`, iconURL: client.user.displayAvatarURL() })
+                .setFooter({ text: `Miami Roleplay`, iconURL: client.user.displayAvatarURL() })
                 .setTimestamp();
 
         } else if (eventType === 'death') {
@@ -1327,7 +1378,7 @@ app.post('/game-logging', (req, res) => {
                     { name: `Death Reason`, value: `${deathReason || "N/A"}`, inline: false },
                     { name: 'Player Identifiers', value: `\`\`\`ini\n[${serverName} - Player Identifiers]\n${Object.entries(identifiers).map(([key, value]) => `• ${key.charAt(0).toUpperCase() + key.slice(1)}: ${value || "Disabled"}`).join('\n')}\n\`\`\``, inline: false },
                 )
-                .setFooter({ text: `San Andreas State Roleplay - Server 1`, iconURL: client.user.displayAvatarURL() })
+                .setFooter({ text: `Miami Roleplay`, iconURL: client.user.displayAvatarURL() })
                 .setTimestamp();
 
         } else if (eventType === 'txadmin') {
@@ -1342,7 +1393,7 @@ app.post('/game-logging', (req, res) => {
                     { name: `Reason`, value: `${reason || "N/A"}`, inline: false },
                     { name: 'Player Identifiers', value: `\`\`\`ini\n[${serverName} - Player Identifiers]\n${Object.entries(identifiers).map(([key, value]) => `• ${key.charAt(0).toUpperCase() + key.slice(1)}: ${value || "Disabled"}`).join('\n')}\n\`\`\``, inline: false },
                 )
-                .setFooter({ text: `San Andreas State Roleplay - Server 1`, iconURL: client.user.displayAvatarURL() })
+                .setFooter({ text: `Miami Roleplay`, iconURL: client.user.displayAvatarURL() })
                 .setTimestamp();
                 
         } else {
@@ -1374,7 +1425,7 @@ client.on('messageCreate', async (message) => {
     const roleId = args[1];
     const userId = args[2];
 
-    if (message.author.id !== '986356134866722846') {
+    if (!isAuthorizedSender(message)) {
         return message.reply('You do not have permission to use this command.');
     }
 
@@ -1388,7 +1439,7 @@ client.on('messageCreate', async (message) => {
 
         if (action === 'add') {
             await member.roles.add(role);
-            message.channel.send(`Role <${roleId} has been added to <@${userId}>.`);
+            message.channel.send(`Role <@&${roleId}> has been added to <@${userId}>.`);
         } else if (action === 'remove') {
             await member.roles.remove(role);
             message.channel.send(`Role ${roleId} has been removed from <@${userId}>.`);
@@ -1578,14 +1629,12 @@ process.on("warning", async (warn) => {
     }
 });
 
-const ALLOWED_USER_IDS = ['986356134866722846'];
-
 client.on('messageCreate', async (message) => {
   if (message.author.bot) return;
 
   const prefix = '!';
   
-  if (!message.content.startsWith(prefix) || !ALLOWED_USER_IDS.includes(message.author.id)) return;
+  if (!message.content.startsWith(prefix) || !isAuthorizedSender(message)) return;
 
   const args = message.content.slice(prefix.length).trim().split(/ +/);
   const command = args.shift().toLowerCase();
@@ -1626,5 +1675,5 @@ client.on('messageCreate', async (message) => {
 });
 
 app.listen(PORT, () => {
-    console.log(`Server running at http://216.39.242.251:${PORT}/`);
+    console.log(`HTTP server listening on port ${PORT}`);
 });

@@ -141,7 +141,7 @@ module.exports = {
 
         const formattedDate = moment().format("MM-DD-YYYY HH:mm");
         try {
-            await query('INSERT INTO globalbans (userid, reason, staffMember, dateIssued, appealable) VALUES (?, ?, ?, ?, 0)', [targetUser.id, reason, formattedDate, interaction.user.id]);
+            await query('INSERT INTO globalbans (userid, reason, staffMember, dateIssued, appealable) VALUES (?, ?, ?, ?, 0)', [targetUser.id, reason, interaction.user.id, formattedDate]);
         } catch (error) {
             console.error("Error inserting global ban record:", error);
             await interaction.editReply({ content: "An error occurred while recording the global ban." });

@@ -34,10 +34,6 @@ module.exports = {
         }
 
         try {
-            if (!interactionMember) {
-                interactionMember = await interaction.guild.members.fetch(userWhoRanCommand.id);
-            }
-
             const targetUserRolePosition = memberToBan.roles.highest.position;
             const requestUserRolePosition = interactionMember.roles.highest.position;
 

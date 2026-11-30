@@ -1,22 +1,23 @@
 const config = require("../../config.js");
 const { REST } = require("@discordjs/rest");
 const { Routes } = require('discord-api-types/v9');
-const fs = require('fs');
 
 const clientId = config.clientID
 
 module.exports = (client) => {
-    client.handleCommands = async (commandFolders, path) => {
+    /**
+     * Register slash-command modules with the client and push them to Discord.
+     * @param {Array<object>} commandModules - imported command modules (each with data & execute)
+     */
+    client.handleCommands = async (commandModules) => {
         client.commandArray = [];
-        for (folder of commandFolders) {
-            const commandFiles = fs.readdirSync(`${path}/${folder}`);
-            for (const file of commandFiles) {
-                const commandFile = require(`../commands/${folder}/${file}`);
-
-                const properties = { folder, ...commandFile };
-                client.commands.set(commandFile.data.name, properties);
-                client.commandArray.push(commandFile.data.toJSON());
+        for (const commandFile of commandModules) {
+            if (!commandFile || !commandFile.data || !commandFile.data.name) {
+                console.error('Skipping invalid command module.');
+                continue;
             }
+            client.commands.set(commandFile.data.name, commandFile);
+            client.commandArray.push(commandFile.data.toJSON());
         }
 
         const rest = new REST({
@@ -25,15 +26,14 @@ module.exports = (client) => {
 
         (async () => {
             try {
-
                 await rest.put(
                     Routes.applicationCommands(clientId), {
                         body: client.commandArray
                     },
                 );
-
+                console.log(`Registered ${client.commandArray.length} slash commands with Discord.`);
             } catch (error) {
-                console.error(error);
+                console.error('Failed to register slash commands:', error);
             }
         })();
     };

@@ -4,26 +4,25 @@ const pool = mysql.createPool(config.sql).promise();
 var figlet = require("figlet");
 const { red, greenBright, cyan, yellow } = require("chalk");
 
-/** 
+/**
+ * Run a SQL query against the pool.
  * @param {string} sql
  * @param {Array} params
-*/
+ */
 const query = async function (sql, params = []) {
     const conn = await pool.getConnection();
-    return conn.query(sql, params)
-        .then(result => {
-            return result[0];
-        })
-        .then((r) => {
-            conn.release();
-            return r;
-        })
-        .catch((err) => {
-            if (err.code === 'ER_PARSE_ERROR' && err.errno === 1064) {
-                throw new Error('SQL injection detected or SQL syntax error');
-            }
-            throw err;
-        });
+    try {
+        const [rows] = await conn.query(sql, params);
+        return rows;
+    } catch (err) {
+        if (err.code === 'ER_PARSE_ERROR' && err.errno === 1064) {
+            throw new Error('SQL injection detected or SQL syntax error');
+        }
+        throw err;
+    } finally {
+        // Always return the connection to the pool, even on error.
+        conn.release();
+    }
 };
 
 (async () => {

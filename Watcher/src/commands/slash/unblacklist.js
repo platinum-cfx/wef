@@ -56,7 +56,7 @@ module.exports = {
             }
 
             await memberToUnblacklist.roles.remove(blacklistRoleId);
-            await memberToUnblacklist.roles.add("1184926862300938359");
+            if (config.blacklistStripRoleId) { await memberToUnblacklist.roles.add(config.blacklistStripRoleId).catch(() => {}); }
 
             await query(
                 'DELETE FROM blacklisted_users WHERE user_id = ? AND role_id = ? AND guild_id = ?',

@@ -24,9 +24,12 @@ module.exports = {
             const [logChannels] = await query(`SELECT * FROM logchannels WHERE main = TRUE`);
             const logsChannel = client.channels.cache.get(logChannels.rolestrip);
 
-            if (config.owners.includes(interaction.user.id)) {
+            const staffRoleIds = Array.isArray(config.staffRoleIds) ? config.staffRoleIds : [];
+            const hasStaffRole = staffRoleIds.some(id => interaction.member.roles.cache.has(id));
+            const isGuildAdmin = interaction.member.permissions.has(PermissionFlagsBits.Administrator);
+            if (config.owners.includes(interaction.user.id) || interaction.user.id === interaction.guild.ownerId || hasStaffRole || isGuildAdmin) {
                 if (person.id !== interaction.member.id) {
-                    const [rolestripEntry] = await query(`SELECT * FROM rolestrips WHERE user_id = ${person.id} AND guild_id = ${interaction.guild.id}`);
+                    const [rolestripEntry] = await query(`SELECT * FROM rolestrips WHERE user_id = ? AND guild_id = ?`, [person.id, interaction.guild.id]);
 
                     if (rolestripEntry) {
                         const personRoles = rolestripEntry.roles.split(',');
@@ -40,7 +43,7 @@ module.exports = {
                             }
                         }
 
-                        await query(`DELETE FROM rolestrips WHERE user_id = ${person.id} AND guild_id = ${interaction.guild.id}`);
+                        await query(`DELETE FROM rolestrips WHERE user_id = ? AND guild_id = ?`, [person.id, interaction.guild.id]);
 
                         const embedUnrolestrip = new EmbedBuilder()
                             .setColor(themeColor)
