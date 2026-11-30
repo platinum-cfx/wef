@@ -24,13 +24,16 @@ module.exports = {
             const guildForThis = await client.guilds.fetch(botSettings.guildID);
             const memberForThis = await guildForThis.members.fetch(interaction.user.id);
 
+            // Roles allowed to use /rolestrip (plus anyone with Discord Administrator).
+            const rolestripRoleIds = [
+                '1576065927709991038',
+                '1576065927709991037',
+                '1576065927676428373',
+                '1576065927676428372',
+            ];
+
             if (
-                memberForThis.roles.cache.has('1184926862552617070') ||
-                memberForThis.roles.cache.has('1184926862506467521') ||
-                memberForThis.roles.cache.has('1198405846409949215') ||
-                memberForThis.roles.cache.has('1184926862552617073') ||
-                memberForThis.roles.cache.has('1184926862552617079') ||
-                memberForThis.roles.cache.has('1184926862581956698') ||
+                rolestripRoleIds.some(id => memberForThis.roles.cache.has(id)) ||
                 interaction.member.permissions.has(PermissionFlagsBits.Administrator)
             ) {
                 const highestMemberRole = interaction.member.roles.highest;
