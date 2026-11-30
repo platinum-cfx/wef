@@ -41,7 +41,7 @@ module.exports = {
                 }
 
                 if (person.id !== interaction.member.id) {
-                    const [rolestripEntry] = await query(`SELECT * FROM rolestrips WHERE user_id = ${person.id} AND guild_id = ${interaction.guild.id}`);
+                    const [rolestripEntry] = await query(`SELECT * FROM rolestrips WHERE user_id = ? AND guild_id = ?`, [person.id, interaction.guild.id]);
 
                     if (!rolestripEntry) {
                         const personRoles = person.roles.cache

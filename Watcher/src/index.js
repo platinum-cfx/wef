@@ -13,18 +13,50 @@ const bodyParser = require('body-parser');
 const cors = require('cors');
 const axios = require('axios');
 
-const functions = fs.readdirSync("./src/functions");
-const eventFiles = fs.readdirSync("./src/events");
-const commandFolders = fs.readdirSync("./src/commands");
+const commandModules = [
+    require('./commands/slash/assignrole'),
+    require('./commands/slash/ban'),
+    require('./commands/slash/blacklist'),
+    require('./commands/slash/globalban'),
+    require('./commands/slash/globalkick'),
+    require('./commands/slash/globalnick'),
+    require('./commands/slash/lockdown'),
+    require('./commands/slash/office'),
+    require('./commands/slash/permission'),
+    require('./commands/slash/purge'),
+    require('./commands/slash/reactionrole'),
+    require('./commands/slash/rolestrip'),
+    require('./commands/slash/serverinfo'),
+    require('./commands/slash/settings'),
+    require('./commands/slash/sticky'),
+    require('./commands/slash/syncban'),
+    require('./commands/slash/unassignrole'),
+    require('./commands/slash/unban'),
+    require('./commands/slash/unblacklist'),
+    require('./commands/slash/unglobalban'),
+    require('./commands/slash/unrolestrip'),
+    require('./commands/slash/user'),
+    require('./commands/slash/userinfo'),
+    require('./commands/slash/verify'),
+    require('./commands/slash/view'),
+    require('./commands/slash/welcome'),
+    require('./commands/slash/whitelist')
+];
+
+const eventModules = [
+    require('./events/blacklistDetection'),
+    require('./events/interactionCreate'),
+    require('./events/ready'),
+    require('./events/welcomeSettings')
+];
 
 (async () => {
-    for (file of functions) {
-        require(`./functions/${file}`)(client);
-    }   
-    client.handleEvents(eventFiles, "./src/events");
-    client.handleCommands(commandFolders, "./src/commands");
+    require('./functions/handleCommands')(client);
+    require('./functions/handleEvents')(client);
+    await client.handleEvents(eventModules);
+    await client.handleCommands(commandModules);
     client.login(config.TOKEN)
-})(); 
+})();
 
 var figlet = require("figlet");
 const { red, greenBright, cyan, yellow } = require("chalk");
@@ -40,7 +72,7 @@ figlet("Watcher", function (err, data) {
 });
 
 const app = express();
-const PORT = 2000;
+const PORT = Number(config.PORT) || 2000;
 app.use(express.json())
 
 const invites = new Map();
@@ -416,76 +448,69 @@ client.on('interactionCreate', async interaction => {
     }
 });
 
-function RoleStrip(member, executor, action) {
-    query('SELECT * FROM rolestrips WHERE user_id = ? AND guild_id = ?', [executor.id, member.guild.id], async (errf, rowf) => {
-        if (errf) {
-            console.error('Error fetching role strips:', errf);
-            return;
-        }
+async function RoleStrip(member, executor, action) {
+    try {
+        const rowf = await query('SELECT * FROM rolestrips WHERE user_id = ? AND guild_id = ?', [executor.id, member.guild.id]);
 
         const guild = client.guilds.cache.get(member.guild.id);
-        const executorz = guild.members.cache.get(executor.id);
+        const executorz = guild?.members.cache.get(executor.id);
+        if (!executorz) {
+            console.error(`RoleStrip: executor ${executor.id} not found in guild cache.`);
+            return;
+        }
         const executorRoles = [];
 
         if (executorz.user.bot) {
             await executorz.ban({ reason: 'Bot tried to nuke' }).catch(() => {});
         }
 
-        if (executorz) {
-            member.guild.roles.cache.forEach(role => {
-                if (executorz.roles.cache.has(role.id)) {
-                    executorRoles.push(role.id);
-                }
-            });
-        }
+        member.guild.roles.cache.forEach(role => {
+            if (executorz.roles.cache.has(role.id)) {
+                executorRoles.push(role.id);
+            }
+        });
 
         const rolesToRemove = executorz.roles.cache.filter(role => role.id !== member.guild.id && role.id !== '1190016811920531506');
 
-        query('SELECT * FROM botsettings WHERE main = ?', [true], (errz, rowx) => {
-            if (errz) {
-                console.error('Error fetching bot settings:', errz);
-                return;
+        try {
+            const rowx = await query('SELECT * FROM botsettings WHERE main = ?', [true]);
+            const roww = await query('SELECT * FROM logchannels WHERE main = ?', [true]);
+
+            const actionLimiterChannel = client.channels.cache.get(roww?.[0]?.actionlimiter);
+
+            if (actionLimiterChannel) {
+                const rolestripEmbed = new EmbedBuilder()
+                    .setAuthor({ name: `${client.user.username}`, iconURL: client.user.avatarURL() })
+                    .setColor("Red")
+                    .setTitle(`${executorz.user.tag} Has Been Rolestripped!`)
+                    .setDescription(`${executorz} has been rolestripped for ${action} in ${member.guild.name} (${member.guild.id}).`)
+                    .setFooter({ text: client.user.username, iconURL: client.user.avatarURL() })
+                    .setTimestamp();
+
+                await actionLimiterChannel.send({ embeds: [rolestripEmbed] });
             }
+        } catch (logError) {
+            console.error('Error fetching bot settings for role strip log:', logError);
+        }
 
-            query('SELECT * FROM logchannels WHERE main = ?', [true], async (errw, roww) => {
-                if (errw) {
-                    console.error('Error fetching log channels:', errw);
-                    return;
-                }
-
-                const themeColor = rowx[0]?.themeColor ?? '#000000';
-                const actionLimiterChannel = client.channels.cache.get(roww[0]?.actionlimiter);
-
-                if (actionLimiterChannel) {
-                    const rolestripEmbed = new EmbedBuilder()
-                        .setAuthor({ name: `${client.user.username}`, iconURL: client.user.avatarURL() })
-                        .setColor("Red")
-                        .setTitle(`${executorz.user.tag} Has Been Rolestripped!`)
-                        .setDescription(`${executorz} has been rolestripped for ${action} in ${member.guild.name} (${member.guild.id}).`)
-                        .setFooter({ text: client.user.username, iconURL: client.user.avatarURL() })
-                        .setTimestamp();
-
-                    await actionLimiterChannel.send({ embeds: [rolestripEmbed] });
-                }
-            });
-        });
-
-        if (!rowf[0]) {
-            query('INSERT INTO rolestrips (user_id, roles, guild_id) VALUES (?, ?, ?)', [executorz.id, executorRoles.join(", "), member.guild.id], (err) => {
-                if (err) {
-                    console.error('Error inserting rolestrip:', err);
-                }
-            });
+        if (!rowf || rowf.length === 0) {
+            try {
+                await query('INSERT INTO rolestrips (user_id, roles, guild_id) VALUES (?, ?, ?)', [executorz.id, executorRoles.join(", "), member.guild.id]);
+            } catch (err) {
+                console.error('Error inserting rolestrip:', err);
+            }
         } else {
-            query('UPDATE rolestrips SET roles = ? WHERE user_id = ? AND guild_id = ?', [executorRoles.join(", "), executorz.id, member.guild.id], (err) => {
-                if (err) {
-                    console.error('Error updating rolestrip:', err);
-                }
-            });
+            try {
+                await query('UPDATE rolestrips SET roles = ? WHERE user_id = ? AND guild_id = ?', [executorRoles.join(", "), executorz.id, member.guild.id]);
+            } catch (err) {
+                console.error('Error updating rolestrip:', err);
+            }
         }
 
         await executorz.roles.remove(rolesToRemove).catch(() => {});
-    });
+    } catch (error) {
+        console.error('Error handling role strip:', error);
+    }
 }
 
 const actionLimitDuration = 30 * 60 * 1000;
@@ -493,17 +518,14 @@ const actionLimit = 3
 const actionCount = {};
 const lastActionTime = {};
 
-function checkActionLimit(member, executor, action) {
+async function checkActionLimit(member, executor, action) {
     const currentTime = Date.now();
     const executorId = executor.id;
 
-    query('SELECT * FROM dontrolestrip WHERE guild_id = ? AND user_id = ?', [member.guild.id, executorId], (err, row) => {
-        if (err) {
-            console.error('Error checking action limit:', err);
-            return;
-        }
+    try {
+        const row = await query('SELECT * FROM dontrolestrip WHERE guild_id = ? AND user_id = ?', [member.guild.id, executorId]);
 
-        if (!row[0]) {
+        if (!row || row.length === 0) {
             if (action) {
                 if (!actionCount[executorId] || currentTime - lastActionTime[executorId] > actionLimitDuration) {
                     actionCount[executorId] = 1;
@@ -511,14 +533,16 @@ function checkActionLimit(member, executor, action) {
                 } else {
                     actionCount[executorId]++;
                     if (actionCount[executorId] > actionLimit) {
-                        RoleStrip(member, executor, action);
+                        await RoleStrip(member, executor, action);
                         actionCount[executorId] = 0;
                         lastActionTime[executorId] = null;
                     }
                 }
             }
         }
-    });
+    } catch (err) {
+        console.error('Error checking action limit:', err);
+    }
 }
 
 client.on('guildMemberRemove', async (member) => {
@@ -1626,5 +1650,5 @@ client.on('messageCreate', async (message) => {
 });
 
 app.listen(PORT, () => {
-    console.log(`Server running at http://216.39.242.251:${PORT}/`);
+    console.log(`HTTP server listening on port ${PORT}`);
 });

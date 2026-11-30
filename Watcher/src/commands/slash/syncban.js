@@ -27,7 +27,7 @@ module.exports = {
     }
 
     try {
-      const globalBans = await query('SELECT user_id, reason FROM global_bans');
+      const globalBans = await query('SELECT userid AS user_id, reason FROM globalbans');
 
       const banPromises = globalBans.map(ban => {
         return interaction.guild.members.ban(ban.user_id, { reason: ban.reason })
