@@ -51,14 +51,14 @@ module.exports = {
         { content: 'Miami Roleplay', type: 'WATCHING', status: 'online' }
     ],
 
-    // MySQL connection (base credentials kept for now — you said you have no SQL setup yet;
-    // strongly consider creating a fresh database instead of reusing the old one)
+    // MySQL connection — local server, basic credentials.
+    // Change the password once this is running (kitty/kitty is just a placeholder to get started).
     sql: {
         charset: "utf8mb4", // DONT CHANGE
-        host: "216.39.242.250", // The IP of your SQL Server
-        user: "sasrp", // The username for your SQL Server
-        password: "1jC1h2M^j3r&VdsM!mv$eKox%1ktBT79", // The password for of the user for your SQL Server
-        database: "sasrp",
+        host: "localhost",
+        user: "kitty",
+        password: "kitty",
+        database: "kitty",
     },
     whitelistedChannels: [],      // channels allowed to post webhooks (bypasses the anti-webhook system)
     drake: false
