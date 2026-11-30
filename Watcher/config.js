@@ -2,7 +2,7 @@ module.exports = {
 
     // Branding
     domain: "https://discord.gg/J5uUUEpAU7",
-    connectLink: "cfx.re/join/YOURCODE",   // TODO: your CFX join code (e.g. cfx.re/join/abc123)
+    connectLink: "cfx.re/join/lemrey5",
     footer: "Miami Roleplay",
     BotName: "Watcher",
     serverName: "Miami Roleplay",
@@ -19,24 +19,27 @@ module.exports = {
         '1576065927676428373',
         '1576065927676428372',
     ],
-    allowedGuilds: [],            // guild IDs the bot may stay in; EMPTY = allow all guilds (leave-on-foreign-guild disabled)
+    allowedGuilds: ['1576065927412318268'], // guild IDs the bot may stay in; leave-on-foreign-guild active otherwise
     blacklistLoggingChannelId: "1576065933481345073",
     gBanLoggingChannelId: "1576065933305315449",
     cooldownPeriod: "5",
     bypassRoleId: "1576065927709991038",          // cooldown bypass for /blacklist and /globalban
     approveAndRevokeRoleIds: ["1576065927613645008"], // roles allowed to click approve/revoke on ban reviews
     memberLogChannelId: "1576065933481345066",     // invite/member join logs + unauthorized-guild notices
-    targetGuildId: null,              // restrict member-leave office cleanup to one guild; null = all guilds
+    targetGuildId: "1576065927412318268", // restrict member-leave office cleanup to this guild
     altAlertRoleId: "1576065927613645008", // role pinged on suspected alt accounts (Staff Coordinator)
     nukeWatchBotIds: [],            // bot user IDs whose channel/role actions count toward the anti-nuke limit; empty = ignore bots
 
     // FiveM / game server
-    cfxServerCode: "YOURCODE",        // TODO: your cfx.re join code (used by !status embed, presence, /sasrp stuff)
-    devServerCode: null,              // optional dev server code for the status embed; null = not tracked
+    cfxServerCode: "lemrey5",          // main server — status embed + presence
+    extraServers: [                    // the other two servers, shown on the status embed
+        { name: "Server 2", code: "j3rook" },
+        { name: "Server 3", code: "8eev3bb" },
+    ],
     serverMaxPlayers: 84,
     managerStatusUrl: null,           // optional e.g. "http://IP:2003/status"; null = skip the server-manager check
     banlogSecret: "a23a663853984860ad8e1d719df51485",   // TODO: shared secret for /sasrp/banlog AND EasyAdmin — ROTATE THIS
-    easyAdminUnbanUrl: "http://216.39.242.250:30120/EasyAdmin/unban", // TODO: your EasyAdmin unban endpoint (old host, likely stale)
+    easyAdminUnbanUrl: "http://YOUR_EASYADMIN_HOST:30120/EasyAdmin/unban", // your EasyAdmin unban endpoint — set this + flip easyAdminEnabled when you set up EasyAdmin
     easyAdminEnabled: false,          // set true once easyAdminUnbanUrl is correct (prevents accidental unban calls to the old server)
 
     // Optional channels (null = feature disabled / logged nowhere, no error spam)

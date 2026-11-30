@@ -119,14 +119,17 @@ The exe is fully standalone (no Node install needed to *run* it) but the bot sti
 | Channel: office logs | `1576065933305315454` |
 | Permissions table | template INSERT for the 4 staff roles is **commented out in install.sql** — needs your guild ID |
 | Server invite link (used as `domain`) | `https://discord.gg/J5uUUEpAU7` |
+| Guild ID | `1576065927412318268` (allowedGuilds, targetGuildId, botsettings.guildID, permissions seed) |
+| CFX servers | `lemrey5` (main), `j3rook`, `8eev3bb` — `cfxServerCode` + `extraServers` |
+| Permissions table | `install.sql` now grants full permissions to the 4 staff roles (re-runnable) |
 
 ## Still needs YOU (placeholders in config.js / install.sql)
 
-1. **Your guild (server) ID** — needed for `allowedGuilds` (optional), `botsettings.guildID` (`/rolestrip`), and to run the commented `permissions` INSERT in `install.sql` (replace `YOUR_GUILD_ID`).
-2. **`cfxServerCode`** — your CFX join code (e.g. `abc123`). Until set, status embed / presence show 0 players.
+1. ~~Your guild (server) ID~~ — done: `1576065927412318268` (allowedGuilds, targetGuildId, botsettings.guildID, permissions seed).
+2. ~~`cfxServerCode`~~ — done: `lemrey5` + `j3rook` and `8eev3bb` in `extraServers` (status embed shows all three).
 3. **Status embed channel (`statusChannelId`)** and **restart announcement channel (`restartChannelId`)** — currently `null` = those features are **disabled** (no error spam). Set them to enable.
 4. **Owner user IDs** (`owners` / `authorizedUserIds`) — empty for now; the 4 staff roles + Administrator + guild owner still authorize everything.
-5. **EasyAdmin** — `easyAdminUnbanUrl` still points at the old host; `easyAdminEnabled` is `false`. Set the URL and flip to `true` when your EasyAdmin is ready, and **rotate `banlogSecret`** (used for both `/sasrp/banlog` and EasyAdmin).
+5. **EasyAdmin** — deliberately disabled (`easyAdminEnabled: false`, URL is a placeholder); you said you'll set it up yourself. Set `easyAdminUnbanUrl` + flip to `true` when ready, and **rotate `banlogSecret`** (used for both `/sasrp/banlog` and EasyAdmin).
 6. **`errChannel` in `logchannels`** — bot internal errors currently log only to the console.
 7. **FiveM connect link** in `connectLink` — placeholder `YOURCODE` until you send it.
 8. Rotate **both** the old and new Discord token and the MySQL password — all of them are in this repo's git history.

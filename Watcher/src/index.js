@@ -174,11 +174,11 @@ schedule.scheduleJob({ hour: 4, minute: 0, tz: timeZone }, async () => {
 setInterval(async () => {
     if (!config.statusChannelId) return; // status embed disabled (set statusChannelId in config.js to enable)
     try {
-        const cfxCodeSet = config.cfxServerCode && config.cfxServerCode !== 'YOURCODE';
-        const [cfxStatus, serverStatus, serverStatusDev] = await Promise.all([
+        const extraServers = Array.isArray(config.extraServers) ? config.extraServers : [];
+        const [cfxStatus, serverStatus, ...extraStatuses] = await Promise.all([
             cfx.fetchStatus().catch(() => null),
-            cfxCodeSet ? cfx.fetchServer(config.cfxServerCode).catch(() => null) : null,
-            config.devServerCode ? cfx.fetchServer(config.devServerCode).catch(() => null) : null
+            cfx.fetchServer(config.cfxServerCode).catch(() => null),
+            ...extraServers.map(s => cfx.fetchServer(s.code).catch(() => null))
         ]);
 
         const row = await query('SELECT * FROM botsettings WHERE main = TRUE');
@@ -206,7 +206,7 @@ setInterval(async () => {
             .setDescription("The embed is updated every 15 seconds with current player population, server, and CFX status.")
             .addFields([
                 { name: "Server 1", value: `${serverStatus?.playersCountFromServerReport ?? "0"}/${config.serverMaxPlayers ?? 84} in server`, inline: true },
-                ...(config.devServerCode ? [{ name: "Development", value: `${serverStatusDev?.playersCountFromServerReport ?? "0"}/32 in server`, inline: true }] : []),
+                ...extraServers.map((s, i) => ({ name: s.name, value: `${extraStatuses[i]?.playersCountFromServerReport ?? "0"}/${config.serverMaxPlayers ?? 84} in server`, inline: true })),
                 { name: "Server 1 Status", value: serverStatus ? "🟢 Online & Operational" : "🔴 Undergoing Maintenance", inline: false },
                 { name: "Cfx.re Status", value: cfxStatus?.everythingOk ? "🟢 Online & Operational" : "🔴 Undergoing Maintenance", inline: false },
                 { name: `Server 1 Connect`, value: `\`\`\`connect ${config.connectLink}\`\`\``, inline: false }
