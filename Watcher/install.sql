@@ -182,16 +182,21 @@ CREATE TABLE IF NOT EXISTS dontrolestrip (
     UNIQUE KEY uq_dontrolestrip (guild_id, user_id)
 );
 
--- ============================================================
 -- Seed rows so the bot has something to read on first boot.
--- Update these with your real IDs afterwards, e.g.:
---   UPDATE botsettings SET guildID='123...', censor_role='123...', officeCategory='123...' WHERE main = TRUE;
+-- NOTE: censor_role is already set to this server's "censored" role (1576065927613645009).
+-- If you already imported install.sql before receiving this file, run instead:
+--   UPDATE botsettings SET censor_role = '1576065927613645009' WHERE main = TRUE;
+-- Update the remaining IDs with yours afterwards, e.g.:
+--   UPDATE botsettings SET guildID='123...', officeCategory='123...' WHERE main = TRUE;
 --   UPDATE logchannels SET errChannel='123...', rolestrip='123...', officeSystem='123...' WHERE main = TRUE;
 -- ============================================================
 
-INSERT INTO botsettings (main, themeColor)
-SELECT TRUE, '#24b4f2'
+INSERT INTO botsettings (main, themeColor, censor_role)
+SELECT TRUE, '#24b4f2', '1576065927613645009'
 WHERE NOT EXISTS (SELECT 1 FROM botsettings WHERE main = TRUE);
+
+-- Keep the censor role in sync when this file is re-imported.
+UPDATE botsettings SET censor_role = '1576065927613645009' WHERE main = TRUE;
 
 INSERT INTO logchannels (main)
 SELECT TRUE

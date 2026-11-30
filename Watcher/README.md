@@ -101,7 +101,7 @@ The exe is fully standalone (no Node install needed to *run* it) but the bot sti
 1. Bot token + client ID (from Developer Portal)
 2. New server (guild) name, ID, and icon URL, plus whether there is one server or several
 3. Channel IDs for: status embed + restart announcement (currently the same hardcoded channel `1221261411225960468`), in-game ban logs (`/sasrp/banlog`), blacklist logs, global-ban review logs, office logs, rolestrip logs
-4. Role IDs for: staff-role list used by `/rolestrip` auth, `censor_role` (given to anti-nuke offenders), `bypassRoleId`, `approveAndRevokeRoleIds`, office/management categories
+4. Role IDs for: staff-role list used by `/rolestrip` auth (done — 4 roles wired in), `censor_role` (done — `1576065927613645009` set in `install.sql`), `bypassRoleId`, `approveAndRevokeRoleIds`, office/management categories
 5. Owner Discord user IDs (`owners`, `authorizedUserIds`, and the `!role` command owner)
 6. MySQL connection details (keep the remote server or point at a new one)
 7. FiveM/server IPs, connect link, and public links (forums, store, status page)
