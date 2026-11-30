@@ -1,6 +1,6 @@
 # Watcher
 
-Watcher is a Discord moderation/utility bot (discord.js v14) for **San Andreas State Roleplay**: global bans, blacklists, rolestrips, welcome messages, offices, sticky messages, reaction roles, verify, an anti-webhook/anti-bot/anti-nuke system, an express HTTP endpoint for in-game ban logs, and a self-updating status embed.
+Watcher is a Discord moderation/utility bot (discord.js v14) for **Miami Roleplay**: global bans, blacklists, rolestrips, welcome messages, offices, sticky messages, reaction roles, verify, an anti-webhook/anti-bot/anti-nuke system, an express HTTP endpoint for in-game ban logs, and a self-updating status embed.
 
 ## Status of this repo
 
@@ -96,15 +96,44 @@ The exe is fully standalone (no Node install needed to *run* it) but the bot sti
 
 > **Honesty note:** the packed bundle was syntax-checked and injected, but the bot was never started here — starting it would log into the live Discord bot and connect to the production database, which is not something to do blindly. Your first real run happens on your machine.
 
-## Checklist: IDs I need from you for a fresh, working setup
+## What is already wired for Miami Roleplay
 
-1. Bot token + client ID (from Developer Portal)
-2. New server (guild) name, ID, and icon URL, plus whether there is one server or several
-3. Channel IDs for: status embed + restart announcement (currently the same hardcoded channel `1221261411225960468`), in-game ban logs (`/sasrp/banlog`), blacklist logs, global-ban review logs, office logs, rolestrip logs
-4. Role IDs for: staff-role list used by `/rolestrip` auth (done — 4 roles wired in), `censor_role` (done — `1576065927613645009` set in `install.sql`), `bypassRoleId`, `approveAndRevokeRoleIds`, office/management categories
-5. Owner Discord user IDs (`owners`, `authorizedUserIds`, and the `!role` command owner)
-6. MySQL connection details (keep the remote server or point at a new one)
-7. FiveM/server IPs, connect link, and public links (forums, store, status page)
-8. The shared secret for `POST /sasrp/banlog` (currently hardcoded) — I can move it into `config.js`
+| Setting | Value |
+|---|---|
+| Bot token / client ID | set in `config.js` (the token you gave me — **rotate it, it is committed to git**) |
+| Branding | Miami Roleplay (`footer`, `serverName`, status embed, presence, restart embed, footers) |
+| Staff roles (only roles allowed to use privileged commands, incl. anti-nuke bypass) | `1576065927709991038`, `1576065927709991037`, `1576065927676428373`, `1576065927676428372` |
+| `/rolestrip` staff-role check | same 4 roles (plus Discord Administrator) |
+| censor_role (anti-nuke punishment role "censored") | `1576065927613645009` |
+| "Never strip" protected role | `1576065927709991038` |
+| Ban bypass (cooldown bypass for `/blacklist` & `/globalban`) | `1576065927709991038` |
+| Ban review approve/revoke role(s) | `1576065927613645008` (Staff Coordinator) |
+| Staff Coordinator (alt alerts, ban review buttons, in-game ban escalation) | `1576065927613645008` |
+| Channel: blacklist logs | `1576065933481345073` |
+| Channel: global ban logs | `1576065933305315449` |
+| Channel: in-game ban logs (`/sasrp/banlog`) | `1576065933305315450` |
+| Channel: ban review / escalation log | `1576065933305315451` |
+| Channel: alt account logs + member/invite log | `1576065933481345065` (alt logs), `1576065933481345066` (member log) |
+| Channel: blacklist logs (anti-nuke censored users) | logs go via `logchannels` table — still NULL, see below |
+| Channel: role strip logs | `1576065933481345072` |
+| Channel: office logs | `1576065933305315454` |
+| Permissions table | template INSERT for the 4 staff roles is **commented out in install.sql** — needs your guild ID |
+| Server invite link (used as `domain`) | `https://discord.gg/J5uUUEpAU7` |
 
-Send those over and I'll plug them all in and rebuild.
+## Still needs YOU (placeholders in config.js / install.sql)
+
+1. **Your guild (server) ID** — needed for `allowedGuilds` (optional), `botsettings.guildID` (`/rolestrip`), and to run the commented `permissions` INSERT in `install.sql` (replace `YOUR_GUILD_ID`).
+2. **`cfxServerCode`** — your CFX join code (e.g. `abc123`). Until set, status embed / presence show 0 players.
+3. **Status embed channel (`statusChannelId`)** and **restart announcement channel (`restartChannelId`)** — currently `null` = those features are **disabled** (no error spam). Set them to enable.
+4. **Owner user IDs** (`owners` / `authorizedUserIds`) — empty for now; the 4 staff roles + Administrator + guild owner still authorize everything.
+5. **EasyAdmin** — `easyAdminUnbanUrl` still points at the old host; `easyAdminEnabled` is `false`. Set the URL and flip to `true` when your EasyAdmin is ready, and **rotate `banlogSecret`** (used for both `/sasrp/banlog` and EasyAdmin).
+6. **`errChannel` in `logchannels`** — bot internal errors currently log only to the console.
+7. **FiveM connect link** in `connectLink` — placeholder `YOURCODE` until you send it.
+8. Rotate **both** the old and new Discord token and the MySQL password — all of them are in this repo's git history.
+
+## How the permission model works now
+
+Privileged commands authorize in two layers:
+
+1. **The 4 staff roles from `config.staffRoleIds`** (plus Discord Administrator and the guild owner) — anti-nuke exemptions, `/unrolestrip`, prefix commands.
+2. **The `permissions` table** — role → `*_permissions` columns, checked by `/ban`, `/blacklist`, etc. Run the commented INSERT in `install.sql` with your guild ID to grant the 4 staff roles full permissions.

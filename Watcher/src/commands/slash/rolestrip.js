@@ -48,7 +48,7 @@ module.exports = {
 
                     if (!rolestripEntry) {
                         const personRoles = person.roles.cache
-                            .filter(role => role.id !== interaction.guild.id && role.id !== '1190016811920531506')
+                            .filter(role => role.id !== interaction.guild.id && role.id !== '1576065927709991038')
                             .map(role => role.id);
 
                         await query(`INSERT INTO rolestrips (user_id, roles, guild_id) VALUES (?, ?, ?)`, [person.id, personRoles.join(","), interaction.guild.id]);

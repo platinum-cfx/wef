@@ -9,9 +9,11 @@ module.exports = {
         async function pickPresence() {
             let playerCount = 0;
             try {
-                const server = await cfx.fetchServer("bmjebd");
-                if (server && server.players) {
-                    playerCount = server.players.length || 0;
+                if (config.cfxServerCode && config.cfxServerCode !== 'YOURCODE') {
+                    const server = await cfx.fetchServer(config.cfxServerCode);
+                    if (server && server.players) {
+                        playerCount = server.players.length || 0;
+                    }
                 }
             } catch (error) {
                 console.error('Failed to fetch player count:', error);
@@ -20,7 +22,7 @@ module.exports = {
             try {
                 await client.user.setPresence({
                     activities: [{
-                        name: `[${playerCount}/84] on San Andreas State Roleplay`,
+                        name: `[${playerCount}/${config.serverMaxPlayers ?? 84}] on ${config.serverName}`,
                         type: ActivityType.Watching,
                     }],
                     status: 'online',

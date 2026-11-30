@@ -1,32 +1,55 @@
 module.exports = {
 
-    domain: "https://forums.sasroleplay.pro",
-    connectLink: "cfx.re/join/bmjebd",
-    TOKEN: "MTI4NjA2ODQ3OTkzMzQxOTU2Mg.Gzd5cS.1EVItR3z-XundwMnALtej3dr1DBMGZMFhuUB08",
-    clientID: "1286068479933419562",
-    footer: "San Andreas State Roleplay", 
+    // Branding
+    domain: "https://discord.gg/J5uUUEpAU7",
+    connectLink: "cfx.re/join/YOURCODE",   // TODO: your CFX join code (e.g. cfx.re/join/abc123)
+    footer: "Miami Roleplay",
     BotName: "Watcher",
+    serverName: "Miami Roleplay",
     dateFormat: "MM-DD-YYYY HH:mm",
-    authorizedUserIds: ['1051836233858420797', '1284223052975964253'],
-    debugMode: true,
-    serverName: "San Andreas State Roleplay",
-    PORT: "2000",
+
+    // Discord application
+    TOKEN: "MTU3NjY5ODc4NDY5MDIxNzE5MQ.Guicgh.2zC0bQes7IX3hGkgxPbKeYuJdnaD-6CQ8YWtQ0",
+    clientID: "1576698784690217191",
+    authorizedUserIds: [],        // user IDs allowed to manage the permissions table (guild owner always can)
+    owners: [],                   // legacy owner user IDs; anti-nuke now also protects staffRoleIds / admins / the guild owner
+    staffRoleIds: [               // the ONLY roles allowed to run privileged commands / exempt from anti-nuke rolestrip
+        '1576065927709991038',
+        '1576065927709991037',
+        '1576065927676428373',
+        '1576065927676428372',
+    ],
+    allowedGuilds: [],            // guild IDs the bot may stay in; EMPTY = allow all guilds (leave-on-foreign-guild disabled)
+    blacklistLoggingChannelId: "1576065933481345073",
+    gBanLoggingChannelId: "1576065933305315449",
+    cooldownPeriod: "5",
+    bypassRoleId: "1576065927709991038",          // cooldown bypass for /blacklist and /globalban
+    approveAndRevokeRoleIds: ["1576065927613645008"], // roles allowed to click approve/revoke on ban reviews
+    memberLogChannelId: "1576065933481345066",     // invite/member join logs + unauthorized-guild notices
+    targetGuildId: null,              // restrict member-leave office cleanup to one guild; null = all guilds
+    altAlertRoleId: "1576065927613645008", // role pinged on suspected alt accounts (Staff Coordinator)
+    nukeWatchBotIds: [],            // bot user IDs whose channel/role actions count toward the anti-nuke limit; empty = ignore bots
+
+    // FiveM / game server
+    cfxServerCode: "YOURCODE",        // TODO: your cfx.re join code (used by !status embed, presence, /sasrp stuff)
+    devServerCode: null,              // optional dev server code for the status embed; null = not tracked
+    serverMaxPlayers: 84,
+    managerStatusUrl: null,           // optional e.g. "http://IP:2003/status"; null = skip the server-manager check
+    banlogSecret: "a23a663853984860ad8e1d719df51485",   // TODO: shared secret for /sasrp/banlog AND EasyAdmin — ROTATE THIS
+    easyAdminUnbanUrl: "http://216.39.242.250:30120/EasyAdmin/unban", // TODO: your EasyAdmin unban endpoint (old host, likely stale)
+    easyAdminEnabled: false,          // set true once easyAdminUnbanUrl is correct (prevents accidental unban calls to the old server)
+
+    // Optional channels (null = feature disabled / logged nowhere, no error spam)
+    statusChannelId: null,            // channel for the self-updating status embed; null = status embed updater disabled
+    restartChannelId: null,           // channel for the 4AM restart announcement; null = announcement disabled
+    blacklistStripRoleId: null,       // optional: role to remove from a user when they get blacklisted (and re-add on unblacklist)
 
     presenceOptions: [
-        { content: 'San Andreas State Roleplay', type: 'WATCHING', status: 'online' }
+        { content: 'Miami Roleplay', type: 'WATCHING', status: 'online' }
     ],
 
-    blacklistLoggingChannelId: "1222579360045858838", 
-    gBanLoggingChannelId: "1221361840995569695", 
-    cooldownPeriod: "5", 
-    bypassRoleId: "1222696779695394958", 
-    approveAndRevokeRoleIds: ["1184926862506467518", "1241076034338689157"],
-    
-    allowedGuilds: [
-        '1184926862275792957' // main server
-
-    ],
-    
+    // MySQL connection (base credentials kept for now — you said you have no SQL setup yet;
+    // strongly consider creating a fresh database instead of reusing the old one)
     sql: {
         charset: "utf8mb4", // DONT CHANGE
         host: "216.39.242.250", // The IP of your SQL Server
@@ -34,87 +57,6 @@ module.exports = {
         password: "1jC1h2M^j3r&VdsM!mv$eKox%1ktBT79", // The password for of the user for your SQL Server
         database: "sasrp",
     },
-    owners: ["986356134866722846", "1043255488697077841", "746600877929922591"],
-    whitelistedChannels: [ // Channels whitelisted for webhooks
-        "1222741964324212836",
-        "1306801923772514304",
-        "1221356679086477322",
-        "1222741477239685120",
-        "1297962088437776455",
-        "1281807921411391639",
-        "1222741312177045566",
-        "1222740349848522834",
-        "1222740088048455721",
-        "1278111311817080933",
-        "1221364071836942367",
-        "1298019373650546689",
-        "1176235383239999497",
-        "1176235383403589814",
-        "1176235383403589815",
-        "1176235383403589816",
-        "1176235383403589817",
-        "1176235383403589818",
-        "1176235383403589819",
-        "1176235383403589820",
-        "1176235382422114509",
-        "1176235383617490945",
-        "1176235383617490946",
-        "1176235383617490947",
-        "1176235383617490948",
-        "1176235383617490949",
-        "1176235383617490950",
-        "1176235383617490951",
-        "1224148628071780393",
-        "1224148784825766038",
-        "1224148805071409233",
-        "1224148860923023520",
-        "1224148888815013978",
-        "1224148908326912000",
-        "1224148979957235814",
-        "1224149019635482804",
-        "1224149069862011064",
-        "1281807921411391638",
-        "1224152803791081524",
-        "1224149130612310167",
-        "1224152760266522725",
-        "1224164485019992144",
-        "1224164525021073531",
-        "1224164543983517788",
-        "1224164566481502251",
-        "1224164598194765905",
-        "1224164634601197708",
-        "1224164654759149710",
-        "1224164709704663140",
-        "1224164758207598713",
-        "1224164801031176222",
-        "1224164826524160050",
-        "1224164841653014579",
-        "1224164729866420295",
-        "1225205805922517092",
-        "1228041756818280468",
-        "1221361780060717166",
-        "1231684450731954246",
-        "1241813709626675230",
-        "1241812661323436155",
-        "1241812687025999952",
-        "1241812745708634153",
-        "1241813171899990036",
-        "1241813272164831302",
-        "1241813545184923748",
-        "1241813570082312202",
-        "1241813594044108810",
-        "1241813621365932074",
-        "1241813652395266099",
-        "1241813687732277299",
-        "1255679616803278899",
-        "1265047940641194105",
-        "1236877469743714415",
-        "1265048034723500044",
-        "1223533006011240521",
-        "1265049555833978890",
-        "1295868362764845139",
-        "1221318451512082562",
-        "1221344922758549504"
-    ], 
+    whitelistedChannels: [],      // channels allowed to post webhooks (bypasses the anti-webhook system)
     drake: false
 };

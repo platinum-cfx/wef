@@ -183,24 +183,36 @@ CREATE TABLE IF NOT EXISTS dontrolestrip (
 );
 
 -- Seed rows so the bot has something to read on first boot.
--- NOTE: censor_role is already set to this server's "censored" role (1576065927613645009).
--- If you already imported install.sql before receiving this file, run instead:
---   UPDATE botsettings SET censor_role = '1576065927613645009' WHERE main = TRUE;
--- Update the remaining IDs with yours afterwards, e.g.:
---   UPDATE botsettings SET guildID='123...', officeCategory='123...' WHERE main = TRUE;
---   UPDATE logchannels SET errChannel='123...', rolestrip='123...', officeSystem='123...' WHERE main = TRUE;
+-- Pre-filled for Miami Roleplay (edit if a channel changes):
+--   rolestrip logs      = 1576065933481345072
+--   office logs         = 1576065933305315454
+--   alt account logs    = 1576065933481345065
+-- Still to set manually:
+--   UPDATE botsettings SET guildID='YOUR_GUILD_ID' WHERE main = TRUE;      -- used by /rolestrip
+--   UPDATE logchannels SET errChannel='...', actionlimiter='...', censors='...' WHERE main = TRUE;
+-- If you already imported install.sql before receiving this file, re-run the UPDATEs below.
 -- ============================================================
 
 INSERT INTO botsettings (main, themeColor, censor_role)
 SELECT TRUE, '#24b4f2', '1576065927613645009'
 WHERE NOT EXISTS (SELECT 1 FROM botsettings WHERE main = TRUE);
 
--- Keep the censor role in sync when this file is re-imported.
+-- Keep these in sync when this file is re-imported.
 UPDATE botsettings SET censor_role = '1576065927613645009' WHERE main = TRUE;
 
-INSERT INTO logchannels (main)
-SELECT TRUE
+INSERT INTO logchannels (main, altLogs, officeSystem, rolestrip)
+SELECT TRUE, '1576065933481345065', '1576065933305315454', '1576065933481345072'
 WHERE NOT EXISTS (SELECT 1 FROM logchannels WHERE main = TRUE);
 
--- Grant owner permissions to your staff role(s) here, e.g.:
--- INSERT INTO permissions (guild_id, role_id, owner_permissions) VALUES ('YOUR_GUILD_ID', 'YOUR_ROLE_ID', TRUE);
+UPDATE logchannels SET altLogs = '1576065933481345065', officeSystem = '1576065933305315454', rolestrip = '1576065933481345072' WHERE main = TRUE;
+
+-- Grant permissions to the 4 Miami Roleplay staff roles (only they can use the bot's commands).
+-- Replace YOUR_GUILD_ID with your server's ID, then uncomment and run:
+-- INSERT INTO permissions (guild_id, role_id, mod_permissions, role_permissions, rolestrip_permissions,
+--   unrolestrip_permissions, unblacklist_permissions, blacklist_permissions, unban_permissions, ban_permissions,
+--   globalkick_permissions, globalnick_permissions, globalunban_permissions, globalban_permissions, owner_permissions)
+-- VALUES
+--   ('YOUR_GUILD_ID', '1576065927709991038', TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
+--   ('YOUR_GUILD_ID', '1576065927709991037', TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
+--   ('YOUR_GUILD_ID', '1576065927676428373', TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
+--   ('YOUR_GUILD_ID', '1576065927676428372', TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE);
