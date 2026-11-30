@@ -22,7 +22,7 @@ The code was recently audited and repaired. What was broken and is now fixed:
 `config.js` contains a **live Discord bot token** and the **MySQL password** for a real server, committed to git history. Treat both as compromised:
 
 1. Reset the bot token in the [Discord Developer Portal](https://discord.com/developers/applications) → your application → Bot → *Reset Token*.
-2. Change the MySQL password (the bot's local `kitty` user, and any old remote passwords still in git history).
+2. Consider giving MySQL `root` a password later (the bot currently connects with no password), and note any old remote passwords are still in git history.
 3. Never reuse the old values; update `config.js` with the new ones.
 
 Also note: any `.exe` built from this repo **has `config.js` embedded in it**. Anyone who has the exe can extract the token and DB password. Never share the exe.
@@ -44,12 +44,11 @@ Also note: any `.exe` built from this repo **has `config.js` embedded in it**. A
 ### Database
 
 ```bash
-mysql -u root -p -e "CREATE DATABASE kitty CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-mysql -u root -p -e "CREATE USER 'kitty'@'localhost' IDENTIFIED BY 'kitty'; GRANT ALL PRIVILEGES ON kitty.* TO 'kitty'@'localhost'; FLUSH PRIVILEGES;"
-mysql -u kitty -pkitty kitty < install.sql
+mysql -u root -e "CREATE DATABASE kitty CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+mysql -u root kitty < install.sql
 ```
 
-(Change the `kitty` password once things work — the config points at localhost with this basic setup.)
+(The bot connects as `root` with no password, per your setup. `mysql_secure_installation` recommends a root password — if you set one, update `config.js` too.)
 
 Then fill in the seeded rows with **your** channel/category/role IDs (see below). The `permissions` table also needs at least one row granting your staff role owner permission, e.g.:
 

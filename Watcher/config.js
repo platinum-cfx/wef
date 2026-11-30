@@ -51,13 +51,13 @@ module.exports = {
         { content: 'Miami Roleplay', type: 'WATCHING', status: 'online' }
     ],
 
-    // MySQL connection — local server, basic credentials.
-    // Change the password once this is running (kitty/kitty is just a placeholder to get started).
+    // MySQL connection — local server, root with no password (your setup).
+    // Recommended: give root a password later, or create a dedicated user, and update this block.
     sql: {
         charset: "utf8mb4", // DONT CHANGE
         host: "localhost",
-        user: "kitty",
-        password: "kitty",
+        user: "root",
+        password: "",
         database: "kitty",
     },
     whitelistedChannels: [],      // channels allowed to post webhooks (bypasses the anti-webhook system)
